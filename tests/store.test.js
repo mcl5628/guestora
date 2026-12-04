@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict'
+import {initialData, priceCart, sessionBill, newSession, nextStatus, activePromos} from '../src/data/store.js'
+
+const data = initialData()
+const noon = new Date(2026, 11, 4, 13, 0)
+const result = priceCart([{dishId: 'pasta', qty: 2}, {dishId: 'juice', qty: 1}], data, noon)
+assert.equal(result.subtotal, 63000)
+assert.equal(result.discount, 8400)
+assert.equal(result.total, 54600)
+const session = newSession('08')
+data.sessions.push(session)
+data.orders.push({sessionId:session.id, status:'Served', subtotal:result.subtotal, discount:result.discount, lines:result.lines})
+assert.equal(sessionBill(data, session.id).due, 54600)
+data.payments.push({sessionId: session.id, status: 'Paid', amount: 20000})
+assert.equal(sessionBill(data, session.id).due, 34600)
+data.payments.push({sessionId: session.id, status: 'Pending', amount: 34600})
+assert.equal(sessionBill(data, session.id).payable, 0)
+assert.equal(nextStatus('Ready to serve'), 'Served')
+assert.equal(nextStatus('Served'), null)
+assert(activePromos(data.promotions, new Date(2026, 11, 4, 17)).some(p=>p.id==='happy-hour'))
+console.log('All Guestora store tests passed.')
