@@ -8,11 +8,47 @@ const nav = [['overview', 'Overview', LayoutDashboard], ['orders', 'Kitchen orde
 const access = { Manager: nav.map(n => n[0]), Administrator: nav.map(n => n[0]), Chef: ['orders', 'menu'], Waiter: ['orders', 'tables', 'requests'], Cashier: ['payments', 'requests', 'tables'] };
 export default function Staff({ data, update, notify }) {
     const [role, setRole] = useState('Manager'), [page, setPage] = useState('overview'), [mobile, setMobile] = useState(false);
+    // Dismiss the mobile drawer with Escape; reset it when switching to desktop.
+    useEffect(() => {
+        if (!mobile) return;
+        const media = window.matchMedia('(max-width: 800px)');
+        const onResize = event => { if (!event.matches) setMobile(false); };
+        const onKeyDown = event => { if (event.key === 'Escape') setMobile(false); };
+        media.addEventListener('change', onResize);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            media.removeEventListener('change', onResize);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [mobile]);
     const activeNav = nav.filter(n => access[role].includes(n[0]));
     const actual = access[role].includes(page) ? page : activeNav[0][0];
     const openRequests = data.requests.filter(r => r.status === 'Open').length;
     function go(p) { setPage(p); setMobile(false); window.scrollTo(0, 0); }
-    return <div className="staff-app"><aside className={`staff-sidebar ${mobile ? 'show' : ''}`}><Logo /><div className="workspace-label">HOTEL WORKSPACE</div><div className="staff-hotel"><strong>{data.hotel.name}</strong><small>Demo property · Uganda</small></div><nav>{activeNav.map(([id, label, Icon]) => <button key={id} className={actual === id ? 'active' : ''} onClick={() => go(id)}><Icon size={19}/><span>{label}</span>{id === 'requests' && openRequests > 0 && <b>{openRequests}</b>}</button>)}</nav><div className="sidebar-bottom"><label>Preview staff role<select value={role} onChange={e => setRole(e.target.value)}>{roles.map(r => <option key={r}>{r}</option>)}</select></label><a href="#"><ArrowLeft size={18}/> Back to guest site</a></div></aside><div className="staff-content"><header className="staff-topbar"><button className="icon-button staff-menu-toggle" onClick={() => setMobile(v => !v)} aria-label="Toggle staff menu"><Menu /></button><div><strong>{activeNav.find(n => n[0] === actual)?.[1]}</strong><small>Guestora / {role} workspace</small></div><span className="demo-label">Local demo · no authentication</span><div className="staff-avatar">{role[0]}</div></header><main className="staff-main">
+    return <div className="staff-app">
+        <style>{`
+            .staff-sidebar-backdrop { display: none; }
+            @media (max-width: 800px) {
+                .staff-sidebar-backdrop {
+                    display: block;
+                    position: fixed;
+                    inset: 0;
+                    z-index: 54;
+                    width: 100%;
+                    height: 100%;
+                    margin: 0;
+                    padding: 0;
+                    border: 0;
+                    border-radius: 0;
+                    background: rgba(0, 0, 0, 0.33);
+                    cursor: pointer;
+                    touch-action: none;
+                }
+                .staff-app .staff-sidebar.show { box-shadow: none; }
+            }
+        `}</style>
+        {mobile && <button type="button" className="staff-sidebar-backdrop" aria-label="Close staff menu" onClick={() => setMobile(false)} />}
+        <aside id="staff-navigation" className={`staff-sidebar ${mobile ? 'show' : ''}`}><Logo /><div className="workspace-label">HOTEL WORKSPACE</div><div className="staff-hotel"><strong>{data.hotel.name}</strong><small>Demo property · Uganda</small></div><nav>{activeNav.map(([id, label, Icon]) => <button key={id} className={actual === id ? 'active' : ''} onClick={() => go(id)}><Icon size={19}/><span>{label}</span>{id === 'requests' && openRequests > 0 && <b>{openRequests}</b>}</button>)}</nav><div className="sidebar-bottom"><label>Preview staff role<select value={role} onChange={e => setRole(e.target.value)}>{roles.map(r => <option key={r}>{r}</option>)}</select></label><a href="#"><ArrowLeft size={18}/> Back to guest site</a></div></aside><div className="staff-content"><header className="staff-topbar"><button className="icon-button staff-menu-toggle" onClick={() => setMobile(v => !v)} aria-label="Toggle staff menu" aria-expanded={mobile} aria-controls="staff-navigation"><Menu /></button><div><strong>{activeNav.find(n => n[0] === actual)?.[1]}</strong><small>Guestora / {role} workspace</small></div><span className="demo-label">Local demo · no authentication</span><div className="staff-avatar">{role[0]}</div></header><main className="staff-main">
   {actual === 'overview' && <Overview data={data}/>}
   {actual === 'orders' && <Kitchen data={data} update={update} notify={notify} role={role}/>}
   {actual === 'tables' && <Tables data={data} update={update} notify={notify} role={role}/>}
