@@ -1,12 +1,93 @@
-import React, { useState, useEffect } from 'react';
-import { House, Utensils, ShoppingBag, Gift, UserRound, Search, Bell, Sparkles, ArrowRight, MapPin, Clock, ChevronRight, Minus, Plus, Trash2, Star, Heart, Check, TicketPercent, Wallet, CreditCard, Smartphone, Banknote, BedDouble, Receipt, MessageCircle, CircleCheck, X, HeartHandshake, Copy, ChevronLeft, Send, Globe, Coffee, Settings, CalendarDays } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { House, Utensils, ShoppingBag, Gift, UserRound, Search, Bell, Sparkles, ArrowRight, MapPin, Clock, ChevronRight, Minus, Plus, Trash2, Star, Heart, Check, TicketPercent, Wallet, CreditCard, Smartphone, Banknote, BedDouble, Receipt, MessageCircle, CircleCheck, X, HeartHandshake, Copy, ChevronLeft, Send, Globe, Coffee, Settings, CalendarDays, Sunrise, Sun, Sunset, Moon, Play, Pause } from 'lucide-react';
 import { Logo, Button, SectionTitle, DishCard, DishImage, Modal, Empty, Status, FacilityIcon, Notice } from '../components/UI.jsx';
 import { categories, statusSteps, paymentMethods } from '../data/seed';
 import { activePromos, money, priceCart, sessionBill } from '../data/store';
 import Concierge from '../components/Concierge.jsx';
 const tabs = [['home', 'Home', House], ['menu', 'Menu', Utensils], ['orders', 'Orders', ShoppingBag], ['rewards', 'Rewards', Gift], ['visit', 'My visit', UserRound]];
+// The greeting follows the hotel's local time, not the rotating colour theme.
+const HOTEL_TIME_ZONE = 'Africa/Kampala';
+const hotelHour = new Intl.DateTimeFormat('en-GB', {
+    timeZone: HOTEL_TIME_ZONE,
+    hour: 'numeric',
+    hourCycle: 'h23',
+});
+
+const dayParts = {
+    morning: {
+        greeting: 'Good morning', icon: Sunrise,
+        welcome: 'Start your day with something delicious.',
+        headline: ['Rise and shine.', 'Breakfast awaits.'],
+        description: 'Discover our breakfast favourites and freshly brewed drinks.',
+        action: 'Explore breakfast', category: 'Breakfast',
+        preferred: ['breakfast', 'coffee', 'juice'],
+        categories: ['Breakfast', 'Drinks'],
+    },
+    afternoon: {
+        greeting: 'Good afternoon', icon: Sun,
+        welcome: 'Take a break and treat yourself to something delicious.',
+        headline: ['Lunch time.', 'Make it delicious.'],
+        description: 'Enjoy a satisfying meal, fresh ingredients and refreshing drinks.',
+        action: 'Explore lunch', category: 'Main meals',
+        preferred: ['chicken', 'pasta', 'salad', 'matoke'],
+        categories: ['Main meals', 'Local dishes'],
+    },
+    evening: {
+        greeting: 'Good evening', icon: Sunset,
+        welcome: 'Make tonight a memorable one with good food and great company.',
+        headline: ['Good food.', 'Beautiful evenings.'],
+        description: 'Discover dinner favourites and unwind with something special.',
+        action: 'Explore dinner', category: 'Main meals',
+        preferred: ['tilapia', 'chicken', 'matoke', 'pasta'],
+        categories: ['Main meals', 'Local dishes'],
+    },
+    night: {
+        greeting: 'Good night', icon: Moon,
+        welcome: 'Wind down with a little indulgence. Check our restaurant hours before ordering.',
+        headline: ['A little treat.', 'A lovely night.'],
+        description: 'Explore our desserts and drinks, and check with staff for late-night service.',
+        action: 'Explore desserts', category: 'Desserts',
+        preferred: ['cake', 'coffee', 'juice'],
+        categories: ['Desserts', 'Drinks'],
+    },
+};
+
+function getDayPart(date = new Date()) {
+    const hour = Number(hotelHour.formatToParts(date).find(part => part.type === 'hour').value);
+    if (hour >= 5 && hour < 12) return 'morning';
+    if (hour >= 12 && hour < 17) return 'afternoon';
+    if (hour >= 17 && hour < 21) return 'evening';
+    return 'night';
+}
+
+function getFeaturedDishes(dishes, period) {
+    const available = dishes.filter(dish => dish.available);
+    const preferred = period.preferred.map(id => available.find(dish => dish.id === id)).filter(Boolean);
+    const matching = available.filter(dish => period.categories.includes(dish.category));
+    return [...new Map([...preferred, ...matching, ...available].map(dish => [dish.id, dish])).values()].slice(0, 4);
+}
+
 export default function Customer({ data, visit, table, cart, startVisit, add, changeQty, remove, placeOrder, request, redeem, pay, closeVisit, restart, notify }) {
     const [page, setPage] = useState('home');
+    const [dayPart, setDayPart] = useState(() => getDayPart());
+    useEffect(() => {
+        const refresh = () => setDayPart(getDayPart());
+        refresh();
+        const timer = window.setInterval(refresh, 15000);
+        document.addEventListener('visibilitychange', refresh);
+        window.addEventListener('focus', refresh);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', refresh);
+            window.removeEventListener('focus', refresh);
+        };
+    }, []);
+    const period = dayParts[dayPart];
+    const GreetingIcon = period.icon;
+    const featuredDishes = getFeaturedDishes(data.dishes, period);
+    const heroDish = featuredDishes[0];
+    const hasPeriodCategory = data.dishes.some(dish => dish.available && dish.category === period.category);
+
     const [category, setCategory] = useState('All');
     const [query, setQuery] = useState('');
     const [diet, setDiet] = useState('All');
@@ -33,8 +114,9 @@ export default function Customer({ data, visit, table, cart, startVisit, add, ch
     <main className="guest-main">
       {closed ? <div className="farewell"><div className="farewell-icon"><HeartHandshake size={52}/></div><div className="eyebrow">UNTIL WE MEET AGAIN</div><h1>Thank you for being our guest.</h1><p>It was a pleasure serving you. We hope you enjoyed every moment at {data.hotel.name}.</p>{earned && <div className="farewell-voucher"><Gift size={25}/><div className="eyebrow">A LITTLE GIFT FOR YOUR NEXT VISIT</div><h2>10% off</h2><p>Your next eligible visit · Valid for 30 days</p><strong>{earned.code}</strong><Button variant="outline" onClick={() => { navigator.clipboard?.writeText(earned.code).then(() => notify('Voucher copied.')).catch(() => notify('Please copy the displayed voucher code.')) || notify('Please copy the displayed voucher code.'); }}><Copy size={15}/> Copy voucher</Button></div>}<h2>Have a safe journey!</h2><p>Travel safely, take care, and remember there is always a place for you at our table.</p><Button onClick={() => { restart(); navigate('home'); }}>Start another visit <ArrowRight size={17}/></Button></div> : <>
       {page === 'home' && <>
-        <div className="welcome-line"><div><div className="eyebrow"><MapPin size={14}/> {data.hotel.location} · DINE WITH US</div><h1>A place at <em>our table.</em></h1><p>Welcome to {data.hotel.name}. Make yourself comfortable and discover something delicious.</p></div><div className="welcome-side"><div className="mini-icon"><Clock size={20}/></div><div><small>Restaurant hours</small><strong>{data.hotel.hours}</strong></div></div></div>
-        <section className="hero"><div className="hero-content"><div className="eyebrow"><Sparkles size={15}/> THE GOOD LIFE, SERVED FRESH</div><h2>Good food.<br />Better moments.</h2><p>Explore freshly prepared favourites, new creations and little treats made for you.</p><div className="hero-actions"><Button onClick={() => browse()}>Explore the menu <ArrowRight size={18}/></Button><button className="hero-link" onClick={() => navigate('rewards')}>Discover rewards <ChevronRight size={17}/></button></div></div><div className="hero-image"><DishImage dish={data.dishes.find(d => d.id === 'chicken') || data.dishes[0]}/></div><div className="hero-seal"><span>MADE WITH</span><Heart size={22}/><span>CARE</span></div></section>
+        <div className="welcome-line"><div><div className="eyebrow"><MapPin size={14}/> {data.hotel.location} · DINE WITH US</div><h1>{period.greeting}, <em>Guest.</em></h1><p>Welcome to {data.hotel.name}. {period.welcome}</p><p><small>Restaurant hours: {data.hotel.hours}</small></p></div><div className="welcome-side"><div className="mini-icon"><Clock size={20}/></div><div><small>Restaurant hours</small><strong>{data.hotel.hours}</strong></div></div></div>
+        <FoodStories dishes={data.dishes} promotions={data.promotions} featured={featuredDishes} onChoose={pick} onBrowse={browse}/>
+        <section className="hero"><div className="hero-content"><div className="eyebrow"><GreetingIcon size={17}/> THE GOOD LIFE, SERVED FRESH</div><h2>{period.headline[0]}<br />{period.headline[1]}</h2><p>{period.description}</p><div className="hero-actions"><Button onClick={() => browse(hasPeriodCategory ? period.category : 'All')}>{hasPeriodCategory ? period.action : 'Explore the menu'} <ArrowRight size={18}/></Button><button className="hero-link" onClick={() => navigate('rewards')}>Discover rewards <ChevronRight size={17}/></button></div></div><div className="hero-image">{heroDish && <DishImage key={heroDish.id} dish={heroDish}/>}</div><div className="hero-seal"><span>MADE WITH</span><Heart size={22}/><span>CARE</span></div></section>
         <div className="quick-strip"><button onClick={() => browse()}><Utensils /><span><strong>Explore menu</strong><small>Made fresh, just for you</small></span><ChevronRight size={16}/></button><button onClick={() => setChatOpen(true)}><Sparkles /><span><strong>Ask concierge</strong><small>Let us help you choose</small></span><ChevronRight size={16}/></button><button onClick={() => request('Call waiter')}><Bell /><span><strong>Call a waiter</strong><small>We're here to help</small></span><ChevronRight size={16}/></button></div>
         {promos.length > 0 && <section className="offers-section"><SectionTitle eyebrow="A LITTLE SOMETHING EXTRA" title="Today's offers" action="All rewards" onAction={() => navigate('rewards')}/><div className="offers-grid">{promos.map(p => <article className="offer-card" key={p.id}><div className="offer-number">{p.percent}<small>%</small></div><div><h3>{p.title}</h3><p>{p.description}</p><button className="text-button" onClick={() => { if (p.dishId) {
                 const d = data.dishes.find(d => d.id === p.dishId);
@@ -45,7 +127,7 @@ export default function Customer({ data, visit, table, cart, startVisit, add, ch
             }
             else
                 browse(); }}>Explore offer <ArrowRight size={15}/></button></div></article>)}</div></section>}
-        <section><SectionTitle eyebrow="FRESH FROM OUR KITCHEN" title="Chef’s recommendations" description="A few of our favourites to make your visit special." action="Full menu" onAction={() => browse()}/><div className="dish-grid home-dishes">{data.dishes.filter(d => d.available).slice(0, 4).map(d => <DishCard key={d.id} dish={d} data={data} onChoose={pick}/>)}</div></section>
+        <section><SectionTitle eyebrow="FRESH FROM OUR KITCHEN" title="Chef’s recommendations" description="Available favourites, selected for this time of day." action="Full menu" onAction={() => browse()}/><div className="dish-grid home-dishes">{featuredDishes.map(d => <DishCard key={d.id} dish={d} data={data} onChoose={pick}/>)}</div>{!featuredDishes.length && <Empty title="No dishes currently available" description="Please ask our staff for assistance."/>}</section>
         <section><SectionTitle eyebrow="SOMETHING NEW TO TRY" title="New on the menu"/><div className="dish-grid">{data.dishes.filter(d => d.available && d.tags.includes('New')).map(d => <DishCard key={d.id} dish={d} data={data} onChoose={pick}/>)}</div></section>
         <div className="return-banner"><Gift size={36}/><div><h2>Make this a regular thing.</h2><p>Complete an eligible visit and unlock a little gift for next time.</p></div><Button variant="outline" onClick={() => navigate('rewards')}>My rewards <ArrowRight size={16}/></Button></div>
       </>}
@@ -91,3 +173,301 @@ function Rewards({ data, visit, redeem, navigate }) {
     return <><SectionTitle eyebrow="BECAUSE YOU DESERVE A LITTLE EXTRA" title="Good things come back." description="Discover offers and rewards for your next dining experience."/><div className="rewards-grid"><article className="loyalty-card"><div className="eyebrow"><Gift size={18}/> THE GUEST REWARDS CLUB</div><h2>Your loyalty matters.</h2><p>Every qualifying visit is another reason to celebrate.</p><div className="stamp-row">{[1, 2, 3, 4, 5].map(n => <div key={n} className={n <= stamps ? 'filled' : ''}>{n <= stamps ? <Check /> : n === 5 ? <Gift /> : <Utensils />}</div>)}</div><strong>{stamps} of 5 qualifying visits</strong><p>{5 - stamps} more until the next milestone. Complimentary meal milestone is a proposed hotel reward, not yet redeemable in this demo.</p><small>Visit progress is local to this browser.</small></article><section className="panel"><div className="mini-icon"><TicketPercent /></div><h2>Welcome back</h2><p>Have a voucher from an earlier visit? Apply it before payment.</p><form className="voucher-form" onSubmit={e => { e.preventDefault(); if (redeem(code))
         setCode(''); }}><input placeholder="Enter voucher code" value={code} onChange={e => setCode(e.target.value)} required/><Button>Apply</Button></form>{visit?.voucherId && <Notice>Welcome-back reward applied.</Notice>}<p className="fineprint">One valid voucher per visit. 10% off eligible bill, valid for 30 days after issuance.</p></section></div><SectionTitle eyebrow="AVAILABLE RIGHT NOW" title="Current promotions"/><div className="offers-grid">{activePromos(data.promotions).map(p => <article className="offer-card" key={p.id}><div className="offer-number">{p.percent}<small>%</small></div><div><h3>{p.title}</h3><p>{p.description}</p><button className="text-button" onClick={() => navigate('menu')}>Browse menu <ArrowRight size={16}/></button></div></article>)}</div><SectionTitle eyebrow="FUTURE POSSIBILITIES" title="More reasons to return"/><div className="facility-grid">{[['Free welcome-back drink', 'A complimentary juice on an eligible return visit.'], ['Birthday treat', 'Celebrate with a special dessert.'], ['VIP rewards', 'Exclusive benefits for frequent visitors.'], ['Spend & earn', 'A little extra when you reach a spending milestone.']].map(([t, d]) => <article className="facility-card" key={t}><Gift /><h3>{t}</h3><p>{d}</p><small>Proposed reward · not active</small></article>)}</div></>;
 }
+
+// Food stories are derived from the same menu and promotions as the checkout.
+const STORY_DURATION = 7000;
+function buildFoodStories(dishes, promotions, featured, now = new Date()) {
+    const available = dishes.filter(dish => dish.available);
+    const byId = new Map(available.map(dish => [dish.id, dish]));
+    const stories = [];
+    const seenDishes = new Set();
+
+    for (const promotion of activePromos(promotions, now)) {
+        const dish = promotion.dishId ? byId.get(promotion.dishId) : (featured.find(d => byId.has(d.id)) || available[0]);
+        if (!dish) continue;
+        stories.push({
+            id: `offer-${promotion.id}`, label: `${promotion.percent}% off`,
+            eyebrow: 'TODAY’S OFFER', title: promotion.title, description: promotion.description,
+            dish, promotion, menuWide: !promotion.dishId,
+        });
+    }
+
+    function addDish(dish, label, eyebrow) {
+        if (!dish || !byId.has(dish.id) || seenDishes.has(dish.id)) return;
+        seenDishes.add(dish.id);
+        stories.push({ id: `dish-${dish.id}`, label, eyebrow, title: dish.name, description: dish.description, dish });
+    }
+
+    available.filter(d => d.tags?.includes('New')).forEach(d => addDish(d, 'New dish', 'NEW ON THE MENU'));
+    available.filter(d => d.tags?.some(tag => /chef/i.test(tag))).forEach(d => addDish(d, 'Chef’s pick', 'FROM OUR CHEF'));
+    featured.slice(0, 2).forEach(d => addDish(d, 'For you', 'TIME-OF-DAY FAVOURITE'));
+    addDish(available.find(d => d.category === 'Local dishes' && !seenDishes.has(d.id)), 'Local flavours', 'A TASTE OF UGANDA');
+    addDish(available.find(d => d.category === 'Drinks' && !seenDishes.has(d.id)), 'Fresh drinks', 'SOMETHING REFRESHING');
+    addDish(available.find(d => d.category === 'Desserts' && !seenDishes.has(d.id)), 'Sweet treats', 'A LITTLE INDULGENCE');
+    return stories.slice(0, 14);
+}
+
+function FoodStories({ dishes, promotions, featured, onChoose, onBrowse }) {
+    const [now, setNow] = useState(() => new Date());
+    const [openId, setOpenId] = useState(null);
+    const [viewed, setViewed] = useState(() => new Set());
+    const stories = buildFoodStories(dishes, promotions, featured, now);
+    const index = stories.findIndex(story => story.id === openId);
+    const story = stories[index];
+
+    useEffect(() => {
+        const refresh = () => setNow(new Date());
+        const timer = window.setInterval(refresh, 15000);
+        window.addEventListener('focus', refresh);
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener('focus', refresh);
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (openId && index < 0) setOpenId(null);
+    }, [openId, index]);
+
+    function open(id) {
+        setViewed(previous => new Set([...previous, id]));
+        setOpenId(id);
+    }
+    function close() { setOpenId(null); }
+    function next() {
+        if (index + 1 < stories.length) open(stories[index + 1].id);
+        else close();
+    }
+    function previous() {
+        if (index > 0) open(stories[index - 1].id);
+    }
+    function explore() {
+        // Re-check offer validity at the time of the click, not only at render time.
+        if (story.promotion && !activePromos(promotions).some(p => p.id === story.promotion.id)) {
+            setNow(new Date());
+            close();
+            return;
+        }
+        close();
+        if (story.menuWide) onBrowse('All');
+        else onChoose(story.dish);
+    }
+
+    if (!stories.length) return null;
+    return (
+        <section className="gs-stories" aria-label="Food stories">
+            <style>{foodStoriesCss}</style>
+            <div className="gs-heading">
+                <div>
+                    <div className="eyebrow"><Sparkles size={14}/> FRESH FROM OUR KITCHEN</div>
+                    <h2>Food stories<span>.</span></h2>
+                    <p>Little moments worth tasting.</p>
+                </div>
+                <span className="gs-count">{stories.filter(s => !viewed.has(s.id)).length} unseen</span>
+            </div>
+            <div className="gs-rail">
+                {stories.map(item => (
+                    <button type="button" key={item.id}
+                        className={`gs-thumb ${viewed.has(item.id) ? 'gs-viewed' : ''}`}
+                        aria-label={`View story: ${item.label} — ${item.title}${viewed.has(item.id) ? ', viewed' : ''}`}
+                        onClick={() => open(item.id)}>
+                        <span className="gs-ring">
+                            <span className="gs-thumb-photo"><DishImage dish={item.dish}/></span>
+                            {item.promotion && <span className="gs-mini-offer">{item.promotion.percent}%</span>}
+                        </span>
+                        <span className="gs-label">{item.label}</span>
+                    </button>
+                ))}
+            </div>
+            {story && <FoodStoryViewer story={story} stories={stories} index={index}
+                onClose={close} onNext={next} onPrevious={previous} onExplore={explore}/>}
+        </section>
+    );
+}
+
+function FoodStoryViewer({ story, stories, index, onClose, onNext, onPrevious, onExplore }) {
+    const dialog = useRef(null);
+    const closeButton = useRef(null);
+    const handlers = useRef({ onClose, onNext, onPrevious });
+    handlers.current = { onClose, onNext, onPrevious };
+    const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const [hidden, setHidden] = useState(() => document.hidden);
+
+    useEffect(() => {
+        const element = dialog.current;
+        const focused = document.activeElement;
+        const overflow = document.body.style.overflow;
+        element.showModal();
+        document.body.style.overflow = 'hidden';
+        closeButton.current?.focus();
+        const visibility = () => setHidden(document.hidden);
+        document.addEventListener('visibilitychange', visibility);
+        return () => {
+            if (element.open) element.close();
+            document.body.style.overflow = overflow;
+            document.removeEventListener('visibilitychange', visibility);
+            if (focused?.isConnected) focused.focus({ preventScroll: true });
+        };
+    }, []);
+
+    return (
+        <dialog ref={dialog} className="gs-dialog" aria-label="Food story viewer"
+            onCancel={event => { event.preventDefault(); onClose(); }}
+            onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+            onKeyDown={event => {
+                if (event.key === 'ArrowLeft') { event.preventDefault(); handlers.current.onPrevious(); }
+                if (event.key === 'ArrowRight') { event.preventDefault(); handlers.current.onNext(); }
+            }}>
+            <FoodStorySlide key={story.id} story={story} stories={stories} index={index}
+                paused={paused || hidden} manuallyPaused={paused} setPaused={setPaused} closeButton={closeButton}
+                onClose={onClose} onNext={onNext} onPrevious={onPrevious} onExplore={onExplore}/>
+        </dialog>
+    );
+}
+
+function FoodStorySlide({ story, stories, index, paused, manuallyPaused, setPaused, closeButton, onClose, onNext, onPrevious, onExplore }) {
+    const [elapsed, setElapsed] = useState(0);
+    const [holding, setHolding] = useState(false);
+    const gesture = useRef(null);
+    const nextRef = useRef(onNext);
+    nextRef.current = onNext;
+    const advanced = useRef(false);
+
+    useEffect(() => {
+        if (paused || holding) return;
+        let last = performance.now();
+        const timer = window.setInterval(() => {
+            const now = performance.now();
+            const delta = now - last;
+            last = now;
+            setElapsed(value => Math.min(STORY_DURATION, value + delta));
+        }, 60);
+        return () => window.clearInterval(timer);
+    }, [paused, holding]);
+    useEffect(() => {
+        if (elapsed >= STORY_DURATION && !advanced.current) {
+            advanced.current = true;
+            nextRef.current();
+        }
+    }, [elapsed]);
+
+    function startGesture(event) {
+        if (event.button !== 0) return;
+        gesture.current = { x: event.clientX, y: event.clientY };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setHolding(true);
+    }
+    function endGesture(event) {
+        const start = gesture.current;
+        gesture.current = null;
+        setHolding(false);
+        if (!start) return;
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy)) {
+            if (dx < 0) onNext();
+            else onPrevious();
+        }
+    }
+
+    return (
+        <div className="gs-slide">
+            <div className="gs-full-photo" onPointerDown={startGesture} onPointerUp={endGesture}
+                onPointerCancel={() => { gesture.current = null; setHolding(false); }}
+                onLostPointerCapture={() => { gesture.current = null; setHolding(false); }}>
+                <DishImage dish={story.dish}/>
+            </div>
+            <div className="gs-shade" aria-hidden="true"/>
+            <div className="gs-top">
+                <div className="gs-progress" aria-label={`Story ${index + 1} of ${stories.length}`}>
+                    {stories.map((item, i) => <span key={item.id}><i style={{ width: `${i < index ? 100 : i === index ? elapsed / STORY_DURATION * 100 : 0}%` }}/></span>)}
+                </div>
+                <div className="gs-top-row">
+                    <span className="gs-story-brand"><Utensils size={16}/> guestora<span>.</span></span>
+                    <div className="gs-controls">
+                        <button type="button" title={manuallyPaused ? 'Play' : 'Pause'} aria-label={manuallyPaused ? 'Play story' : 'Pause story'} onClick={() => setPaused(value => !value)}>{manuallyPaused ? <Play size={19}/> : <Pause size={19}/>}</button>
+                        <button type="button" ref={closeButton} title="Close" aria-label="Close stories" onClick={onClose}><X size={22}/></button>
+                    </div>
+                </div>
+            </div>
+            <div className="gs-arrows">
+                <button type="button" aria-label="Previous story" disabled={index === 0} onClick={onPrevious}><ChevronLeft size={25}/></button>
+                <button type="button" aria-label={index === stories.length - 1 ? 'Finish stories' : 'Next story'} onClick={onNext}><ChevronRight size={25}/></button>
+            </div>
+            <div className="gs-copy" aria-live="polite">
+                <span className="gs-kicker">{story.eyebrow}</span>
+                {story.promotion && <div className="gs-discount">{story.promotion.percent}% OFF</div>}
+                <h2>{story.title}</h2>
+                <p>{story.description}</p>
+                {story.promotion && Number(story.promotion.minSpend || 0) > 0 && <p className="gs-terms">Minimum spend: {money(story.promotion.minSpend)}.</p>}
+                {!story.menuWide && <div className="gs-dish-meta"><strong>{money(story.dish.price)}{story.promotion && <small> menu price</small>}</strong><span><Clock size={15}/> {story.dish.minutes} min</span></div>}
+                <button type="button" className="gs-action" onClick={onExplore}>{story.menuWide ? 'Explore offer' : 'View dish'} <ArrowRight size={19}/></button>
+                <small className="gs-hint">Swipe left or right · Hold to pause</small>
+            </div>
+        </div>
+    );
+}
+
+// Scoped styles: the existing theme rotation supplies the accent colours.
+const foodStoriesCss = `
+.gs-stories { margin: 22px 0 28px; min-width: 0; }
+.gs-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.gs-heading .eyebrow { display: flex; gap: 6px; align-items: center; }
+.gs-heading h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.15; margin: 5px 0 3px; }
+.gs-heading h2 span { color: var(--theme-bright, #f97316); }
+.gs-heading p { margin: 0; font-size: .8rem; color: var(--theme-muted, #78716c); }
+.gs-count { font-size: .72rem; color: var(--theme-primary, #c2410c); white-space: nowrap; font-weight: 700; }
+.gs-rail { display: flex; gap: 13px; overflow-x: auto; padding: 4px 3px 10px; scrollbar-width: thin; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.gs-thumb { flex: 0 0 89px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; scroll-snap-align: start; }
+.gs-ring { display: grid; position: relative; place-items: center; width: 82px; height: 82px; border-radius: 50%; padding: 3px; background: linear-gradient(135deg, var(--theme-bright, #f97316), var(--theme-peach, #ffb347), var(--theme-primary, #c2410c)); transition: background .65s, transform .2s; }
+.gs-thumb:hover .gs-ring { transform: translateY(-2px); }
+.gs-viewed .gs-ring { background: var(--theme-border, #e5e7eb); }
+.gs-thumb-photo { display: block; width: 100%; height: 100%; border: 3px solid var(--theme-paper, #fff7ed); border-radius: 50%; overflow: hidden; background: var(--theme-tint, #ffedd5); }
+.gs-thumb-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gs-mini-offer { position: absolute; right: -1px; bottom: 1px; padding: 3px 6px; background: var(--theme-primary, #c2410c); color: white; border: 2px solid var(--theme-paper, #fff7ed); border-radius: 20px; font-size: .65rem; font-weight: 800; }
+.gs-label { font-size: .73rem; font-weight: 700; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+.gs-dialog { position: fixed; inset: 0; margin: auto; padding: 0; border: none; width: min(440px, calc(100% - 24px)); max-width: none; height: min(760px, calc(100vh - 24px)); height: min(760px, calc(100dvh - 24px)); max-height: none; background: #1c1917; color: white; border-radius: 24px; overflow: hidden; box-shadow: 0 25px 100px #0006; }
+.gs-dialog::backdrop { background: #12100edb; backdrop-filter: blur(8px); }
+.gs-slide { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; isolation: isolate; overflow: hidden; }
+.gs-full-photo, .gs-shade { position: absolute; inset: 0; }
+.gs-full-photo { touch-action: none; user-select: none; }
+.gs-full-photo img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.gs-shade { pointer-events: none; background: linear-gradient(180deg, #0009 0%, transparent 28%, #0002 38%, #000b 68%, #000f 100%); }
+.gs-top { position: absolute; inset: 0 0 auto; padding: 16px 16px 0; z-index: 2; }
+.gs-progress { display: flex; gap: 4px; margin-bottom: 14px; }
+.gs-progress > span { flex: 1; height: 3px; background: #ffffff65; overflow: hidden; border-radius: 5px; }
+.gs-progress i { height: 100%; display: block; background: white; border-radius: inherit; }
+.gs-top-row, .gs-controls, .gs-story-brand { display: flex; align-items: center; gap: 9px; }
+.gs-top-row { justify-content: space-between; }
+.gs-story-brand { font-size: 1.1rem; font-weight: 800; gap: 5px; }
+.gs-story-brand > span { color: var(--theme-peach, #ffb347); margin-left: -5px; }
+.gs-controls button, .gs-arrows button { display: grid; place-items: center; background: #17171770; border: 1px solid #fff3; color: white; border-radius: 50%; width: 42px; height: 42px; padding: 0; cursor: pointer; }
+.gs-arrows { position: absolute; inset: 43% 10px auto; display: flex; justify-content: space-between; pointer-events: none; z-index: 2; }
+.gs-arrows button { pointer-events: auto; }
+.gs-arrows button:disabled { visibility: hidden; }
+.gs-copy { position: relative; z-index: 1; padding: 18px 22px 22px; max-height: 58%; overflow: auto; overscroll-behavior: contain; color: #fff; }
+.gs-kicker { display: inline-block; font-size: .65rem; font-weight: 800; letter-spacing: .13em; border-radius: 20px; background: var(--theme-primary, #c2410c); color: #fff; padding: 7px 11px; margin-bottom: 8px; }
+.gs-discount { font-weight: 800; font-size: clamp(1.7rem, 6vw, 2.4rem); color: var(--theme-peach, #ffb347); line-height: 1.05; margin-bottom: 5px; }
+.gs-copy h2 { font-size: clamp(1.55rem, 5.5vw, 2.25rem); color: white; margin: 4px 0 9px; line-height: 1.1; overflow-wrap: anywhere; }
+.gs-copy p { margin: 0 0 12px; font-size: .9rem; line-height: 1.55; color: #fff; }
+.gs-copy .gs-terms { font-size: .75rem; }
+.gs-dish-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 13px 0; }
+.gs-dish-meta strong { font-size: 1.1rem; }
+.gs-dish-meta small { font-weight: 400; font-size: .65rem; }
+.gs-dish-meta span { display: flex; align-items: center; gap: 5px; font-size: .8rem; }
+.gs-action { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--theme-primary, #c2410c); color: white; border: 1px solid #ffffff30; border-radius: 15px; font-weight: 800; min-height: 48px; padding: 12px; cursor: pointer; transition: background .65s; }
+.gs-hint { display: block; color: #fff9; text-align: center; margin-top: 9px; font-size: .68rem; }
+.gs-stories button:focus-visible { outline: 3px solid var(--theme-peach, #ffb347); outline-offset: 3px; }
+@media (max-width: 600px) {
+    .gs-thumb { flex-basis: 75px; }
+    .gs-ring { width: 70px; height: 70px; }
+    .gs-rail { gap: 9px; }
+    .gs-dialog { width: 100%; height: 100%; height: 100dvh; border-radius: 0; }
+    .gs-top { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+    .gs-copy { padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-height: 550px) { .gs-copy { max-height: 67%; } .gs-arrows { inset-block-start: 25%; } }
+@media (prefers-reduced-motion: reduce) { .gs-ring, .gs-action { transition: none; } }
+`;

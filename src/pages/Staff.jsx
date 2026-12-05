@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
-import { LayoutDashboard, Utensils, ChefHat, Armchair, Bell, Wallet, TicketPercent, Settings, ArrowLeft, Plus, Download, QrCode, CircleCheck, TrendingUp, Users, Star, Clock, Search, X, Pencil, Menu, LogOut, Gift } from 'lucide-react';
+import { LayoutDashboard, Utensils, ChefHat, Armchair, Bell, Wallet, TicketPercent, Settings, ArrowLeft, Plus, Download, QrCode, CircleCheck, TrendingUp, Users, Star, Clock, Search, X, Pencil, Menu, LogOut, Gift, BedDouble } from 'lucide-react';
 import { Logo, Button, SectionTitle, Modal, Empty, Status, DishImage } from '../components/UI.jsx';
 import { money, uid, nextStatus, sessionBill, getAnalytics, activePromos } from '../data/store';
 import { roles, categories } from '../data/seed';
-const nav = [['overview', 'Overview', LayoutDashboard], ['orders', 'Kitchen orders', ChefHat], ['tables', 'Tables & QR codes', Armchair], ['requests', 'Service requests', Bell], ['payments', 'Payments', Wallet], ['menu', 'Menu management', Utensils], ['promotions', 'Promotions', TicketPercent], ['rewards', 'Rewards & feedback', Gift], ['settings', 'Hotel settings', Settings]];
-const access = { Manager: nav.map(n => n[0]), Administrator: nav.map(n => n[0]), Chef: ['orders', 'menu'], Waiter: ['orders', 'tables', 'requests'], Cashier: ['payments', 'requests', 'tables'] };
+const nav = [['overview', 'Overview', LayoutDashboard], ['rooms', 'Rooms & availability', BedDouble], ['orders', 'Kitchen orders', ChefHat], ['tables', 'Tables & QR codes', Armchair], ['requests', 'Service requests', Bell], ['payments', 'Payments', Wallet], ['menu', 'Menu management', Utensils], ['promotions', 'Promotions', TicketPercent], ['rewards', 'Rewards & feedback', Gift], ['settings', 'Hotel settings', Settings]];
+const access = { Manager: nav.map(n => n[0]), Administrator: nav.map(n => n[0]), Chef: ['orders', 'menu'], Waiter: ['orders', 'tables', 'requests', 'rooms'], Cashier: ['payments', 'requests', 'tables', 'rooms'], Receptionist: ['rooms', 'tables', 'requests'] };
 export default function Staff({ data, update, notify }) {
     const [role, setRole] = useState('Manager'), [page, setPage] = useState('overview'), [mobile, setMobile] = useState(false);
     // Dismiss the mobile drawer with Escape; reset it when switching to desktop.
@@ -24,9 +24,38 @@ export default function Staff({ data, update, notify }) {
     const activeNav = nav.filter(n => access[role].includes(n[0]));
     const actual = access[role].includes(page) ? page : activeNav[0][0];
     const openRequests = data.requests.filter(r => r.status === 'Open').length;
+    // Quick actions respect the current staff role; the full drawer remains available.
+    const quickNav = activeNav.slice(0, 4);
+    const shortLabels = { overview: 'Home', rooms: 'Rooms', orders: 'Orders', tables: 'Tables', requests: 'Requests', payments: 'Payments', menu: 'Menu' };
+    const moreActive = !quickNav.some(([id]) => id === actual);
     function go(p) { setPage(p); setMobile(false); window.scrollTo(0, 0); }
     return <div className="staff-app">
         <style>{`
+            .room-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:10px; margin:16px 0; }
+            .room-summary-tile { display:flex; flex-direction:column; align-items:flex-start; gap:10px; background:white; border:1px solid var(--border); border-radius:15px; padding:14px; min-width:0; text-align:left; color:var(--text); }
+            .room-summary-tile.selected { border-color:var(--green); box-shadow:0 0 0 1px var(--green); }
+            .room-summary-tile strong { font-family:Outfit,sans-serif; font-size:1.9rem; line-height:1; color:var(--green); }
+            .room-state { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; font-size:.72rem; font-weight:700; white-space:nowrap; }
+            .room-state::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+            .room-state.available { background:#dcfce7; color:#166534; }
+            .room-state.occupied { background:#fee2e2; color:#991b1b; }
+            .room-state.reserved { background:#dbeafe; color:#1e40af; }
+            .room-state.cleaning { background:#fef3c7; color:#92400e; }
+            .room-state.maintenance { background:#e5e7eb; color:#374151; }
+            .room-toolbar { display:grid; grid-template-columns:2fr 1fr 1fr; gap:12px; margin:16px 0; }
+            .room-results { font-size:.82rem; color:var(--muted); margin:14px 0; }
+            .room-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr)); gap:14px; }
+            .room-card { display:flex; flex-direction:column; gap:10px; background:white; border:1px solid var(--border); border-radius:18px; padding:18px; box-shadow:0 4px 15px #00000006; }
+            .room-card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+            .room-icon { display:grid; place-items:center; width:48px; height:48px; border-radius:14px; background:var(--theme-tint,#ffedd5); color:var(--green); }
+            .room-card h3 { margin:0; font-size:1.35rem; }
+            .room-card p { margin:0; color:var(--muted); font-size:.85rem; }
+            .room-price { color:var(--green); font-size:1.05rem; }
+            .room-price small { color:var(--muted); font-weight:400; font-size:.75rem; }
+            .room-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:auto; padding-top:8px; }
+            .room-actions .button { min-height:42px; font-size:.76rem; padding:8px 12px; }
+            .room-card .text-button { align-self:flex-start; font-size:.78rem; }
+            @media(max-width:600px) { .room-toolbar { grid-template-columns:1fr 1fr; } .room-toolbar .field:first-child { grid-column:1/-1; } .room-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
             .staff-sidebar-backdrop { display: none; }
             @media (max-width: 800px) {
                 .staff-sidebar-backdrop {
@@ -48,8 +77,9 @@ export default function Staff({ data, update, notify }) {
             }
         `}</style>
         {mobile && <button type="button" className="staff-sidebar-backdrop" aria-label="Close staff menu" onClick={() => setMobile(false)} />}
-        <aside id="staff-navigation" className={`staff-sidebar ${mobile ? 'show' : ''}`}><Logo /><div className="workspace-label">HOTEL WORKSPACE</div><div className="staff-hotel"><strong>{data.hotel.name}</strong><small>Demo property · Uganda</small></div><nav>{activeNav.map(([id, label, Icon]) => <button key={id} className={actual === id ? 'active' : ''} onClick={() => go(id)}><Icon size={19}/><span>{label}</span>{id === 'requests' && openRequests > 0 && <b>{openRequests}</b>}</button>)}</nav><div className="sidebar-bottom"><label>Preview staff role<select value={role} onChange={e => setRole(e.target.value)}>{roles.map(r => <option key={r}>{r}</option>)}</select></label><a href="#"><ArrowLeft size={18}/> Back to guest site</a></div></aside><div className="staff-content"><header className="staff-topbar"><button className="icon-button staff-menu-toggle" onClick={() => setMobile(v => !v)} aria-label="Toggle staff menu" aria-expanded={mobile} aria-controls="staff-navigation"><Menu /></button><div><strong>{activeNav.find(n => n[0] === actual)?.[1]}</strong><small>Guestora / {role} workspace</small></div><span className="demo-label">Local demo · no authentication</span><div className="staff-avatar">{role[0]}</div></header><main className="staff-main">
-  {actual === 'overview' && <Overview data={data}/>}
+        <aside id="staff-navigation" className={`staff-sidebar ${mobile ? 'show' : ''}`}><Logo /><div className="workspace-label">HOTEL WORKSPACE</div><div className="staff-hotel"><strong>{data.hotel.name}</strong><small>Demo property · Uganda</small></div><nav>{activeNav.map(([id, label, Icon]) => <button key={id} className={actual === id ? 'active' : ''} onClick={() => go(id)}><Icon size={19}/><span>{label}</span>{id === 'requests' && openRequests > 0 && <b>{openRequests}</b>}</button>)}</nav><div className="sidebar-bottom"><label>Preview staff role<select value={role} onChange={e => setRole(e.target.value)}>{[...roles, 'Receptionist'].map(r => <option key={r}>{r}</option>)}</select></label><a href="#"><ArrowLeft size={18}/> Back to guest site</a></div></aside><div className="staff-content"><header className="staff-topbar"><button className="icon-button staff-menu-toggle" onClick={() => setMobile(v => !v)} aria-label="Toggle staff menu" aria-expanded={mobile} aria-controls="staff-navigation"><Menu /></button><div><strong>{activeNav.find(n => n[0] === actual)?.[1]}</strong><small>Guestora / {role} workspace</small></div><span className="demo-label">Local demo · no authentication</span><div className="staff-avatar">{role[0]}</div></header><main className="staff-main">
+  {actual === 'overview' && <><RoomSummary data={data} onOpen={() => go('rooms')}/><Overview data={data}/></>}
+  {actual === 'rooms' && <Rooms data={data} update={update} notify={notify} role={role}/>}
   {actual === 'orders' && <Kitchen data={data} update={update} notify={notify} role={role}/>}
   {actual === 'tables' && <Tables data={data} update={update} notify={notify} role={role}/>}
   {actual === 'requests' && <Requests data={data} update={update}/>}
@@ -58,7 +88,27 @@ export default function Staff({ data, update, notify }) {
   {actual === 'promotions' && <Promotions data={data} update={update} notify={notify}/>}
   {actual === 'rewards' && <RewardsAdmin data={data}/>}
   {actual === 'settings' && <SettingsPage data={data} update={update} notify={notify}/>}
-  </main></div></div>;
+  </main></div>
+        <nav className="staff-floating-nav" aria-label="Staff quick navigation">
+            {quickNav.map(([id, label, Icon]) => (
+                <button key={id} type="button" className={actual === id ? 'active' : ''}
+                    aria-label={label} aria-current={actual === id ? 'page' : undefined}
+                    onClick={() => go(id)}>
+                    <span className="floating-nav-icon">
+                        <Icon size={21} aria-hidden="true" />
+                        {id === 'requests' && openRequests > 0 && <b className="floating-nav-count">{openRequests > 99 ? '99+' : openRequests}</b>}
+                    </span>
+                    <span>{shortLabels[id] || label}</span>
+                </button>
+            ))}
+            <button type="button" className={mobile || moreActive ? 'active' : ''}
+                aria-label="More staff navigation options" aria-expanded={mobile}
+                aria-controls="staff-navigation" onClick={() => setMobile(v => !v)}>
+                <span className="floating-nav-icon"><Menu size={21} aria-hidden="true" /></span>
+                <span>More</span>
+            </button>
+        </nav>
+    </div>;
 }
 function Overview({ data }) {
     const a = getAnalytics(data), max = Math.max(...a.days.map(d => d.value), 1);
@@ -116,4 +166,111 @@ function RewardsAdmin({ data }) { return <><SectionTitle eyebrow="CUSTOMER RETEN
 function SettingsPage({ data, update, notify }) {
     const [h, setH] = useState(() => ({ ...data.hotel, facilities: data.hotel.facilities.map(f => ({ ...f })) }));
     return <><SectionTitle eyebrow="PROPERTY CONFIGURATION" title="Hotel settings" description="Update the guest-facing hotel information and concierge knowledge."/><form className="panel edit-form" onSubmit={e => { e.preventDefault(); update(d => ({ ...d, hotel: h })); notify('Hotel settings saved.'); }}>{[['name', 'Hotel name'], ['location', 'Location'], ['hours', 'Opening hours'], ['wifi', 'Wi-Fi information']].map(([k, t]) => <label className="field" key={k}>{t}<input required value={h[k]} onChange={e => setH({ ...h, [k]: e.target.value })}/></label>)}<h3>Hotel facilities</h3>{h.facilities.map((f, i) => <label className="field" key={i}>{f.name}<textarea value={f.detail} onChange={e => setH({ ...h, facilities: h.facilities.map((x, j) => i === j ? { ...x, detail: e.target.value } : x) })}/></label>)}<Button>Save hotel information</Button></form><div className="panel"><h3>Production configuration</h3><p>Multi-hotel onboarding, authentication, payment keys, subscription plans and AI integration are deferred. This role switcher is only a frontend preview.</p></div></>;
+}
+
+
+// Room inventory is stored in the existing Guestora demo data, without resetting dining data.
+const roomStatuses = ['Available', 'Occupied', 'Reserved', 'Cleaning', 'Maintenance'];
+const roomTypes = ['Single', 'Double', 'Twin', 'Deluxe', 'Suite'];
+const roomActions = {
+    Available: [['Occupied', 'Check in'], ['Reserved', 'Reserve now'], ['Cleaning', 'Needs cleaning'], ['Maintenance', 'Maintenance']],
+    Occupied: [['Cleaning', 'Check out']],
+    Reserved: [['Occupied', 'Check in'], ['Available', 'Cancel reservation']],
+    Cleaning: [['Available', 'Mark ready'], ['Maintenance', 'Maintenance']],
+    Maintenance: [['Cleaning', 'Repair complete']],
+};
+const sampleRooms = Array.from({ length: 12 }, (_, i) => {
+    const floor = Math.floor(i / 4) + 1;
+    const type = ['Single', 'Double', 'Twin', floor === 3 ? 'Suite' : 'Deluxe'][i % 4];
+    return { id: `room-${floor}0${i % 4 + 1}`, number: `${floor}0${i % 4 + 1}`, floor: String(floor), type,
+        rate: { Single: 80000, Double: 120000, Twin: 120000, Deluxe: 180000, Suite: 250000 }[type],
+        capacity: type === 'Single' ? 1 : type === 'Suite' ? 4 : 2, status: 'Available', updatedAt: null };
+});
+function getRooms(data) { return Array.isArray(data.rooms) ? data.rooms : sampleRooms; }
+function roomCounts(rooms) { return Object.fromEntries(roomStatuses.map(status => [status, rooms.filter(r => r.status === status).length])); }
+function RoomSummary({ data, onOpen }) {
+    const rooms = getRooms(data), counts = roomCounts(rooms);
+    return <section className="panel" style={{ marginBottom: 20 }}>
+        <SectionTitle eyebrow="ACCOMMODATION" title="Room availability" description={`${counts.Available} of ${rooms.length} rooms ready for guests.`} action="View rooms" onAction={onOpen}/>
+        <div className="room-summary">{roomStatuses.map(status => <button type="button" className="room-summary-tile" key={status} onClick={onOpen}><span className={`room-state ${status.toLowerCase()}`}>{status}</span><strong>{counts[status]}</strong></button>)}</div>
+    </section>;
+}
+function Rooms({ data, update, notify, role }) {
+    const rooms = getRooms(data), counts = roomCounts(rooms);
+    const canManage = ['Manager', 'Administrator', 'Receptionist'].includes(role);
+    const canEdit = ['Manager', 'Administrator'].includes(role);
+    const [filter, setFilter] = useState('All');
+    const [query, setQuery] = useState('');
+    const [floor, setFloor] = useState('All');
+    const [edit, setEdit] = useState(null);
+    const [error, setError] = useState('');
+    const floors = [...new Set(rooms.map(r => r.floor))].sort((a,b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+    const visible = rooms.filter(r => (filter === 'All' || r.status === filter) && (floor === 'All' || r.floor === floor) && `${r.number} ${r.type}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+    function changeStatus(room, next) {
+        if (!canManage) return;
+        let changed = false;
+        update(d => {
+            const current = getRooms(d).find(r => r.id === room.id);
+            if (!current || current.status !== room.status || !roomActions[current.status]?.some(([s]) => s === next)) return d;
+            const at = new Date().toISOString();
+            changed = true;
+            return { ...d, rooms: getRooms(d).map(r => r.id === room.id ? { ...r, status: next, updatedAt: at,
+                checkedInAt: next === 'Occupied' ? at : null } : r) };
+        });
+        notify(changed ? `Room ${room.number}: ${next}.` : 'Room status changed elsewhere. Please try again.');
+    }
+    function openEdit(room) {
+        setError('');
+        setEdit(room ? { ...room } : { id: '', number: '', floor: '1', type: 'Single', rate: 80000, capacity: 1 });
+    }
+    function save(e) {
+        e.preventDefault();
+        if (!canEdit || !edit) return;
+        const number = edit.number.trim(), roomFloor = edit.floor.trim(), rate = Number(edit.rate), capacity = Number(edit.capacity);
+        if (!number || !roomFloor || !roomTypes.includes(edit.type) || !Number.isFinite(rate) || rate < 0 || !Number.isInteger(capacity) || capacity < 1) { setError('Enter a valid room number, floor, rate and capacity.'); return; }
+        let saved = false, issue = '';
+        update(d => {
+            const latest = getRooms(d);
+            if (latest.some(r => r.id !== edit.id && r.number.toLowerCase() === number.toLowerCase())) { issue = 'This room number already exists.'; return d; }
+            const current = latest.find(r => r.id === edit.id);
+            if (edit.id && !current) { issue = 'Room no longer exists.'; return d; }
+            const fields = { number, floor: roomFloor, rate, capacity, type: edit.type };
+            saved = true;
+            return { ...d, rooms: current ? latest.map(r => r.id === current.id ? { ...r, ...fields } : r) : [...latest, { ...fields, id: uid('room'), status: 'Available', updatedAt: new Date().toISOString() }] };
+        });
+        if (!saved) { setError(issue || 'Could not save room.'); return; }
+        setEdit(null); notify(`Room ${number} saved.`);
+    }
+    return <div className="rooms-page">
+        <SectionTitle eyebrow="HOTEL ACCOMMODATION" title="Rooms & availability" description="See which rooms are ready, occupied, reserved or out of service." action={canEdit ? 'Add room' : undefined} onAction={() => openEdit(null)}/>
+        <p className="fineprint">Demo inventory and availability are stored in this browser. {!Array.isArray(data.rooms) ? 'Showing 12 sample rooms; management can edit or add rooms.' : 'Room changes are saved with the existing hotel data.'} Reservations hold a room now; they are not date-based bookings.</p>
+        <div className="room-summary">
+            <button type="button" className={`room-summary-tile ${filter === 'All' ? 'selected' : ''}`} onClick={() => setFilter('All')} aria-pressed={filter === 'All'}><span>All rooms</span><strong>{rooms.length}</strong></button>
+            {roomStatuses.map(status => <button type="button" key={status} className={`room-summary-tile ${filter === status ? 'selected' : ''}`} onClick={() => setFilter(status)} aria-pressed={filter === status}><span className={`room-state ${status.toLowerCase()}`}>{status}</span><strong>{counts[status]}</strong></button>)}
+        </div>
+        <div className="panel room-toolbar">
+            <label className="field">Search rooms<input placeholder="Room number or type" value={query} onChange={e => setQuery(e.target.value)}/></label>
+            <label className="field">Floor<select value={floor} onChange={e => setFloor(e.target.value)}><option value="All">All floors</option>{floors.map(f => <option key={f} value={f}>Floor {f}</option>)}</select></label>
+            <label className="field">Availability<select value={filter} onChange={e => setFilter(e.target.value)}><option value="All">All statuses</option>{roomStatuses.map(s => <option key={s}>{s}</option>)}</select></label>
+        </div>
+        <div className="room-results" aria-live="polite">{visible.length} room{visible.length === 1 ? '' : 's'} shown · {counts.Available} ready to check in</div>
+        <div className="room-grid">{visible.map(room => <article className="room-card" key={room.id}>
+            <div className="room-card-top"><div className="room-icon"><BedDouble size={25}/></div><span className={`room-state ${room.status.toLowerCase()}`}>{room.status}</span></div>
+            <h3>Room {room.number}</h3><p>{room.type} · Floor {room.floor} · {room.capacity} guest{room.capacity !== 1 ? 's' : ''}</p>
+            <strong className="room-price">{money(room.rate)} <small>/ night</small></strong>
+            {room.checkedInAt && room.status === 'Occupied' && <small>Checked in: {new Date(room.checkedInAt).toLocaleString('en-UG', { timeZone: 'Africa/Kampala' })}</small>}
+            {canManage && <div className="room-actions">{(roomActions[room.status] || []).map(([next, label], i) => <Button key={next} type="button" variant={i === 0 ? 'primary' : 'outline'} onClick={() => changeStatus(room, next)}>{label}</Button>)}</div>}
+            {canEdit && <button type="button" className="text-button" onClick={() => openEdit(room)}><Pencil size={15}/> Edit room details</button>}
+        </article>)}</div>
+        {!visible.length && <Empty title="No matching rooms" description="Change the filters or search for another room."/>}
+        {edit && <Modal title={edit.id ? 'Edit room' : 'Add a room'} onClose={() => setEdit(null)}><form className="edit-form" onSubmit={save}>
+            <label className="field">Room number<input required maxLength={20} value={edit.number} onChange={e => setEdit({ ...edit, number: e.target.value })}/></label>
+            <label className="field">Floor<input required maxLength={20} value={edit.floor} onChange={e => setEdit({ ...edit, floor: e.target.value })}/></label>
+            <label className="field">Room type<select value={edit.type} onChange={e => setEdit({ ...edit, type: e.target.value })}>{roomTypes.map(t => <option key={t}>{t}</option>)}</select></label>
+            <label className="field">Rate per night (UGX)<input required type="number" min="0" step="1" value={edit.rate} onChange={e => setEdit({ ...edit, rate: e.target.value })}/></label>
+            <label className="field">Guest capacity<input required type="number" min="1" step="1" value={edit.capacity} onChange={e => setEdit({ ...edit, capacity: e.target.value })}/></label>
+            {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
+            <Button className="full" type="submit">Save room</Button>
+        </form></Modal>}
+    </div>;
 }
